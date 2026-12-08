@@ -19,7 +19,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 
 ## Interactive Terminal Inspection
 
-Validate manifests, digital signatures, certificate chains, and assertions in images, videos, and audio:
+Validate manifests, digital signatures (including post-quantum `ML-DSA` verification), certificate chains, and assertions in images, videos, audio, PDFs, and Office documents:
 
 <CardGrid stagger>
   <Card title="Folder Review TUI" icon="document">
@@ -32,6 +32,6 @@ Validate manifests, digital signatures, certificate chains, and assertions in im
     Integrate into automation pipelines using structured `--json` flags, strict exit codes (0, 1, 2), and proactive error recommendations.
   </Card>
   <Card title="In-Process C2PA Signing" icon="rocket">
-    Generate C2PA-compliant test PKIs with `keygen` and embed signed C2PA manifests into images, video, audio, and PDFs in milliseconds with `sign`.
+    Generate C2PA-compliant test PKIs with `keygen` and embed signed C2PA manifests into images, video, audio, PDFs, and OOXML Office documents in milliseconds with `sign`.
   </Card>
 </CardGrid>

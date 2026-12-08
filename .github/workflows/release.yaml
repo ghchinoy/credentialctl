@@ -15,7 +15,7 @@ concurrency:
 jobs:
   goreleaser:
     name: Release GoReleaser
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
       - name: Fetch Credentio native library
         run: |
           chmod +x scripts/fetch-credentio-lib.sh
-          ./scripts/fetch-credentio-lib.sh 0.2.1
+          ./scripts/fetch-credentio-lib.sh 0.3.0
 
       - name: Verify staged native library
         run: |

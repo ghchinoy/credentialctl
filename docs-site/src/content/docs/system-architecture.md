@@ -41,7 +41,7 @@ Built with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lipglos
 - **App Model:** Manages top-level state routing between folder navigation and file inspection while handling terminal resize events.
 
 ### 3. Core Engine (`internal/engine/`)
-- **Scanner:** Discovers supported media files (`.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`, `.heic`, `.mp4`, `.mov`, `.mp3`, `.wav`, `.c2pa`) and maps MIME types.
+- **Scanner:** Discovers supported media and document files (`.jpg`, `.jpeg`, `.png`, `.gif`, `.tif`, `.tiff`, `.dng`, `.webp`, `.avif`, `.heic`, `.mp4`, `.mov`, `.mp3`, `.flac`, `.wav`, `.pdf`, `.docx`, `.pptx`, `.xlsx`, `.c2pa`) and delegates format sniffing to upstream Credentio's `CreateCoreMediaTypeAssessor()`.
 - **Validator Service:** Protects native C-ABI pointers with mutex synchronization and provides batch processing routines.
 
 ## Semantic Color Palette
