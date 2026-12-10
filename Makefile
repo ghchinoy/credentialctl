@@ -14,10 +14,10 @@ CREDENTIO_LDFLAGS := -L$(PWD)/third_party/credentio/lib -lcredentio_c \
 	-Wl,-rpath,$(PWD)/third_party/credentio/lib
 else
 CREDENTIO_LDFLAGS := -L$(PWD)/third_party/credentio/lib -lcredentio_c \
-	-Wl,-rpath,'$$ORIGIN' \
-	-Wl,-rpath,'$$ORIGIN/../lib' \
-	-Wl,-rpath,'$$ORIGIN/lib' \
-	-Wl,-rpath,'$$ORIGIN/../third_party/credentio/lib' \
+	-Wl,-rpath,\$$ORIGIN \
+	-Wl,-rpath,\$$ORIGIN/../lib \
+	-Wl,-rpath,\$$ORIGIN/lib \
+	-Wl,-rpath,\$$ORIGIN/../third_party/credentio/lib \
 	-Wl,-rpath,$(PWD)/third_party/credentio/lib
 endif
 

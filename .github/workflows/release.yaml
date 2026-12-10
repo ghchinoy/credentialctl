@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  goreleaser:
-    name: Release GoReleaser
+  build-darwin:
+    name: Build Release Archive (darwin_arm64)
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -38,14 +38,237 @@ jobs:
           ls -la third_party/credentio/lib/
           file third_party/credentio/lib/libcredentio_c.dylib
 
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
+      - name: Build and verify darwin_arm64 binary
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          COMMIT="$(git rev-parse --short HEAD)"
+          DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          mkdir -p dist/stage-darwin
+          CGO_ENABLED=1 \
+          CGO_CFLAGS="-I${PWD}/third_party/credentio/include" \
+          CGO_LDFLAGS="-L${PWD}/third_party/credentio/lib -lcredentio_c -Wl,-rpath,@loader_path -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../lib -Wl,-rpath,@executable_path/lib" \
+          go build \
+            -ldflags="-s -w -X github.com/ghchinoy/credentialctl/cmd.version=${VERSION} -X github.com/ghchinoy/credentialctl/cmd.commit=${COMMIT} -X github.com/ghchinoy/credentialctl/cmd.date=${DATE}" \
+            -o dist/stage-darwin/credentialctl ./main.go
+
+          echo "=== Verifying Mach-O RPATHs ==="
+          otool -l dist/stage-darwin/credentialctl | grep -A2 LC_RPATH
+          otool -l dist/stage-darwin/credentialctl | grep -q '@loader_path'
+          otool -l dist/stage-darwin/credentialctl | grep -q '@executable_path/../lib'
+
+          cp third_party/credentio/lib/libcredentio_c.dylib dist/stage-darwin/libcredentio_c.dylib
+          cp README.md LICENSE dist/stage-darwin/
+
+          tar -C dist/stage-darwin -czf "dist/credentialctl_${VERSION}_darwin_arm64.tar.gz" \
+            credentialctl libcredentio_c.dylib README.md LICENSE
+
+          echo "=== Smoke testing standalone tarball layout ==="
+          SMOKE_TAR="$(mktemp -d)"
+          tar -xzf "dist/credentialctl_${VERSION}_darwin_arm64.tar.gz" -C "${SMOKE_TAR}"
+          env -u DYLD_LIBRARY_PATH "${SMOKE_TAR}/credentialctl" version --json
+
+          echo "=== Smoke testing Homebrew Cellar layout ==="
+          SMOKE_BREW="$(mktemp -d)"
+          mkdir -p "${SMOKE_BREW}/bin" "${SMOKE_BREW}/lib"
+          cp "${SMOKE_TAR}/credentialctl" "${SMOKE_BREW}/bin/credentialctl"
+          cp "${SMOKE_TAR}/libcredentio_c.dylib" "${SMOKE_BREW}/lib/libcredentio_c.dylib"
+          env -u DYLD_LIBRARY_PATH "${SMOKE_BREW}/bin/credentialctl" version --json
+          rm -rf "${SMOKE_TAR}" "${SMOKE_BREW}"
+
+      - name: Upload darwin_arm64 archive
+        uses: actions/upload-artifact@v4
         with:
-          distribution: goreleaser
-          version: latest
-          args: release --clean
+          name: dist-darwin-arm64
+          path: dist/credentialctl_*_darwin_arm64.tar.gz
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Release Archive (linux_amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: Fetch Credentio native library
+        run: |
+          chmod +x scripts/fetch-credentio-lib.sh
+          ./scripts/fetch-credentio-lib.sh 0.3.0
+
+      - name: Verify staged native library
+        run: |
+          ls -la third_party/credentio/lib/
+          file third_party/credentio/lib/libcredentio_c.so
+
+      - name: Build and verify linux_amd64 binary
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          COMMIT="$(git rev-parse --short HEAD)"
+          DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          mkdir -p dist/stage-linux
+          CGO_ENABLED=1 \
+          CGO_CFLAGS="-I${PWD}/third_party/credentio/include" \
+          CGO_LDFLAGS="-L${PWD}/third_party/credentio/lib -lcredentio_c -Wl,-rpath,\$ORIGIN -Wl,-rpath,\$ORIGIN/../lib -Wl,-rpath,\$ORIGIN/lib" \
+          go build \
+            -ldflags="-s -w -X github.com/ghchinoy/credentialctl/cmd.version=${VERSION} -X github.com/ghchinoy/credentialctl/cmd.commit=${COMMIT} -X github.com/ghchinoy/credentialctl/cmd.date=${DATE}" \
+            -o dist/stage-linux/credentialctl ./main.go
+
+          echo "=== Verifying ELF RPATH/RUNPATH ==="
+          RPATH_OUT="$(readelf -d dist/stage-linux/credentialctl | grep -E 'RPATH|RUNPATH')"
+          echo "${RPATH_OUT}"
+          echo "${RPATH_OUT}" | grep -Fq '$ORIGIN'
+          echo "${RPATH_OUT}" | grep -Fq '$ORIGIN/../lib'
+
+          cp third_party/credentio/lib/libcredentio_c.so dist/stage-linux/libcredentio_c.so
+          cp README.md LICENSE dist/stage-linux/
+
+          tar -C dist/stage-linux -czf "dist/credentialctl_${VERSION}_linux_amd64.tar.gz" \
+            credentialctl libcredentio_c.so README.md LICENSE
+
+          echo "=== Smoke testing standalone tarball layout (no LD_LIBRARY_PATH) ==="
+          SMOKE_TAR="$(mktemp -d)"
+          tar -xzf "dist/credentialctl_${VERSION}_linux_amd64.tar.gz" -C "${SMOKE_TAR}"
+          env -u LD_LIBRARY_PATH "${SMOKE_TAR}/credentialctl" version --json
+
+          echo "=== Smoke testing Homebrew Cellar layout (no LD_LIBRARY_PATH) ==="
+          SMOKE_BREW="$(mktemp -d)"
+          mkdir -p "${SMOKE_BREW}/bin" "${SMOKE_BREW}/lib"
+          cp "${SMOKE_TAR}/credentialctl" "${SMOKE_BREW}/bin/credentialctl"
+          cp "${SMOKE_TAR}/libcredentio_c.so" "${SMOKE_BREW}/lib/libcredentio_c.so"
+          env -u LD_LIBRARY_PATH "${SMOKE_BREW}/bin/credentialctl" version --json
+          rm -rf "${SMOKE_TAR}" "${SMOKE_BREW}"
+
+      - name: Upload linux_amd64 archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-amd64
+          path: dist/credentialctl_*_linux_amd64.tar.gz
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release & Update Homebrew Tap
+    needs: [build-darwin, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          cd dist
+          test -f "credentialctl_${VERSION}_darwin_arm64.tar.gz"
+          test -f "credentialctl_${VERSION}_linux_amd64.tar.gz"
+          sha256sum \
+            "credentialctl_${VERSION}_darwin_arm64.tar.gz" \
+            "credentialctl_${VERSION}_linux_amd64.tar.gz" > checksums.txt
+          cat checksums.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/credentialctl_*_darwin_arm64.tar.gz
+            dist/credentialctl_*_linux_amd64.tar.gz
+            dist/checksums.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout Homebrew Tap
+        uses: actions/checkout@v4
+        with:
+          repository: ghchinoy/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update Homebrew Formula (macOS arm64 + Linux amd64)
+        env:
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
-          PWD: ${{ github.workspace }}
-          GITHUB_WORKSPACE: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          DARWIN_ARCHIVE="credentialctl_${VERSION}_darwin_arm64.tar.gz"
+          LINUX_ARCHIVE="credentialctl_${VERSION}_linux_amd64.tar.gz"
+          DARWIN_SHA="$(awk -v f="${DARWIN_ARCHIVE}" '$2 == f {print $1}' dist/checksums.txt)"
+          LINUX_SHA="$(awk -v f="${LINUX_ARCHIVE}" '$2 == f {print $1}' dist/checksums.txt)"
+
+          if [ -z "${DARWIN_SHA}" ] || [ -z "${LINUX_SHA}" ]; then
+            echo "ERROR: Missing SHA-256 digests in dist/checksums.txt" >&2
+            exit 1
+          fi
+
+          mkdir -p homebrew-tap/Formula
+          cat > homebrew-tap/Formula/credentialctl.rb <<EOF
+          # typed: false
+          # frozen_string_literal: true
+
+          class Credentialctl < Formula
+            desc "C2PA Content Credentials validation and inspection tool with interactive TUI"
+            homepage "https://github.com/ghchinoy/credentialctl"
+            version "${VERSION}"
+            license "Apache-2.0"
+
+            on_macos do
+              if Hardware::CPU.arm?
+                url "https://github.com/ghchinoy/credentialctl/releases/download/v${VERSION}/${DARWIN_ARCHIVE}"
+                sha256 "${DARWIN_SHA}"
+              end
+            end
+
+            on_linux do
+              if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
+                url "https://github.com/ghchinoy/credentialctl/releases/download/v${VERSION}/${LINUX_ARCHIVE}"
+                sha256 "${LINUX_SHA}"
+              end
+            end
+
+            def install
+              bin.install "credentialctl"
+              if OS.mac?
+                lib.install "libcredentio_c.dylib"
+              elsif OS.linux?
+                lib.install "libcredentio_c.so"
+              end
+            end
+
+            test do
+              assert_match "credentialctl version", shell_output("#{bin}/credentialctl --version")
+            end
+          end
+          EOF
+
+          ruby -c homebrew-tap/Formula/credentialctl.rb
+          cat homebrew-tap/Formula/credentialctl.rb
+
+          cd homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/credentialctl.rb
+          if git diff --cached --quiet; then
+            echo "Formula already up to date for v${VERSION}."
+          else
+            git commit -m "Brew formula update for credentialctl version v${VERSION}"
+            git push origin HEAD:main
+          fi

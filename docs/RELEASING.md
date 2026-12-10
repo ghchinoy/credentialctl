@@ -4,15 +4,18 @@ This project uses [GoReleaser](https://goreleaser.com/) via GitHub Actions to au
 
 ## What Happens on Release
 
-When you push a Git tag starting with `v` (such as `v0.1.5`), the release workflow (`.github/workflows/release.yaml`) executes GoReleaser to perform these steps:
+When you push a Git tag starting with `v` (such as `v0.3.1`), the release workflow (`.github/workflows/release.yaml`) builds native platform archives in parallel (`build-darwin` on `macos-15` and `build-linux` on `ubuntu-latest`) and publishes them in `publish-release`:
 
-1. Runs `scripts/fetch-credentio-lib.sh` to stage prebuilt `libcredentio_c` shared libraries and C-ABI headers.
-2. Compiles CGO binaries with dynamic RPATH embedding (`@loader_path`, `@executable_path`, `@executable_path/../lib`, `@executable_path/lib`, `$ORIGIN`, `$ORIGIN/../lib`, `$ORIGIN/lib`).
+1. Runs `scripts/fetch-credentio-lib.sh` on each runner to stage prebuilt `libcredentio_c` shared libraries and C-ABI headers.
+2. Compiles native CGO binaries with dynamic RPATH embedding (`@loader_path`, `@executable_path`, `@executable_path/../lib`, `@executable_path/lib` on macOS; `$ORIGIN`, `$ORIGIN/../lib`, `$ORIGIN/lib` on Linux).
 3. Injects the Git tag, commit SHA, and build timestamp into `credentialctl version` through compiler linker flags.
-4. Packages binaries into `.tar.gz` archives alongside native dynamic libraries (`libcredentio_c.dylib` or `libcredentio_c.so`), `README.md`, and `LICENSE`.
-5. Generates SHA-256 cryptographic signatures in `checksums.txt`.
-6. Publishes artifacts and generated release notes to a new GitHub Release.
-7. Pushes an updated Homebrew formula to [`ghchinoy/homebrew-tap`](https://github.com/ghchinoy/homebrew-tap).
+4. Verifies embedded RPATHs (`otool -l` on macOS, `readelf -d` on Linux) and smoke-tests both standalone tarball and Homebrew Cellar (`bin/` + `lib/`) layouts without `DYLD_LIBRARY_PATH` or `LD_LIBRARY_PATH`.
+5. Packages platform-specific `.tar.gz` archives (`credentialctl_<ver>_darwin_arm64.tar.gz` and `credentialctl_<ver>_linux_amd64.tar.gz`), each containing only its matching native shared library (`libcredentio_c.dylib` or `libcredentio_c.so`), `README.md`, and `LICENSE`.
+6. Generates SHA-256 digests in `checksums.txt`.
+7. Publishes both archives, `checksums.txt`, and generated release notes to a new GitHub Release.
+8. Pushes an updated multi-OS Homebrew formula (supporting both macOS `arm64` and Linux `amd64`) to [`ghchinoy/homebrew-tap`](https://github.com/ghchinoy/homebrew-tap).
+
+Local maintainers can still run GoReleaser in snapshot mode (`make release-snapshot`) to test local Darwin packaging.
 
 ## Required Secrets and Tokens
 
@@ -217,9 +220,18 @@ If GoReleaser fails to push the updated formula to `ghchinoy/homebrew-tap`:
      version "0.1.5"
      license "Apache-2.0"
 
-     if OS.mac? && Hardware::CPU.arm?
-       url "https://github.com/ghchinoy/credentialctl/releases/download/v0.1.5/credentialctl_0.1.5_darwin_arm64.tar.gz"
-       sha256 "<computed_sha256_hash>"
+     on_macos do
+       if Hardware::CPU.arm?
+         url "https://github.com/ghchinoy/credentialctl/releases/download/v0.3.1/credentialctl_0.3.1_darwin_arm64.tar.gz"
+         sha256 "<computed_darwin_sha256_hash>"
+       end
+     end
+
+     on_linux do
+       if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
+         url "https://github.com/ghchinoy/credentialctl/releases/download/v0.3.1/credentialctl_0.3.1_linux_amd64.tar.gz"
+         sha256 "<computed_linux_sha256_hash>"
+       end
      end
 
      def install

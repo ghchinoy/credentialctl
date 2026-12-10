@@ -30,7 +30,7 @@ archives:
     files:
       - README.md
       - LICENSE*
-      - src: third_party/credentio/lib/libcredentio_c.*
+      - src: third_party/credentio/lib/libcredentio_c.dylib
         dst: ./
         strip_parent: true
 

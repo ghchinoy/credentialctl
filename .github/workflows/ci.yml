@@ -35,14 +35,62 @@ jobs:
           chmod +x scripts/fetch-credentio-lib.sh
           ./scripts/fetch-credentio-lib.sh 0.3.0
 
-      - name: Run tests
-        run: make test
-
       - name: Build binary
         run: make build
+
+      - name: Run tests
+        run: make test
 
       - name: Verify CLI version
         run: ./bin/credentialctl version --json
 
       - name: Test GoReleaser snapshot build
         run: make release-snapshot
+
+  test-linux:
+    name: Test & Build (Linux amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: Fetch Credentio native library
+        run: |
+          chmod +x scripts/fetch-credentio-lib.sh
+          ./scripts/fetch-credentio-lib.sh 0.3.0
+
+      - name: Build binary
+        run: make build
+
+      - name: Verify ELF RPATH and standalone execution
+        run: |
+          set -euo pipefail
+          RPATH_OUT="$(readelf -d bin/credentialctl | grep -E 'RPATH|RUNPATH')"
+          echo "${RPATH_OUT}"
+          echo "${RPATH_OUT}" | grep -Fq '$ORIGIN'
+          echo "${RPATH_OUT}" | grep -Fq '$ORIGIN/../lib'
+
+          SMOKE_BREW="$(mktemp -d)"
+          mkdir -p "${SMOKE_BREW}/bin" "${SMOKE_BREW}/lib"
+          cp bin/credentialctl "${SMOKE_BREW}/bin/credentialctl"
+          cp third_party/credentio/lib/libcredentio_c.so "${SMOKE_BREW}/lib/libcredentio_c.so"
+          ldd "${SMOKE_BREW}/bin/credentialctl" | tee /dev/stderr | grep -Fq "${SMOKE_BREW}"
+          env -u LD_LIBRARY_PATH "${SMOKE_BREW}/bin/credentialctl" version --json
+          rm -rf "${SMOKE_BREW}"
+
+      - name: Run Go unit and Linux E2E tests
+        run: |
+          CGO_ENABLED=1 \
+          CGO_CFLAGS="-I${PWD}/third_party/credentio/include" \
+          CGO_LDFLAGS="-L${PWD}/third_party/credentio/lib -lcredentio_c -Wl,-rpath,\$ORIGIN -Wl,-rpath,\$ORIGIN/../lib -Wl,-rpath,${PWD}/third_party/credentio/lib" \
+          go test -v ./cmd/... ./internal/...
+          CGO_ENABLED=1 \
+          CGO_CFLAGS="-I${PWD}/third_party/credentio/include" \
+          CGO_LDFLAGS="-L${PWD}/third_party/credentio/lib -lcredentio_c -Wl,-rpath,\$ORIGIN -Wl,-rpath,\$ORIGIN/../lib -Wl,-rpath,${PWD}/third_party/credentio/lib" \
+          go test -v ./tests/e2e -run 'TestTrustAnchorFlags|TestTier4_Scenario2|TestTier1_F[1-5]|TestTier2_F[1-5]|TestTier3_Pairwise[1-3]'
