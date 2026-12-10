@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/ghchinoy/credentio-contributions/go"
 	"github.com/ghchinoy/credentialctl/internal/engine"
 	"github.com/ghchinoy/credentialctl/internal/ui"
 	"github.com/spf13/cobra"
@@ -67,12 +66,9 @@ filtering assets by signature status, and drilling down into individual file C2P
 			return fmt.Errorf("cannot access path '%s': %w", absPath, err)
 		}
 
-		var opts []credentio.Option
-		opts = append(opts, credentio.WithSkipTrustChecks(skipTrustChecks))
-
-		validator, err := engine.NewValidatorService(opts...)
+		validator, err := newValidatorFromFlags(cmd)
 		if err != nil {
-			return fmt.Errorf("validator initialization error: %w", err)
+			return err
 		}
 		defer validator.Close()
 

@@ -96,6 +96,18 @@ Extract the raw C2PA manifest JSON payload directly from the underlying engine:
 credentialctl validate sample.jpg --raw
 ```
 
+### Strict X.509 Trust Anchor Verification
+
+Verify signing certificates and RFC 3161 timestamps against explicit PEM trust bundles (supplying either flag enables certificate trust checks automatically unless you explicitly pass `--skip-trust-checks=true`):
+
+```bash
+credentialctl validate signed.png \
+  --claim-signer-trust ./test_pki/root_ca_cert.pem \
+  --tsa-trust ./test_pki/root_ca_cert.pem
+```
+
+These persistent flags work across `validate`, `inspect`, `folder`, and `tui`. Missing, unreadable, or malformed PEM files exit with code `3`.
+
 ### Deep Manifest Inspection
 
 Inspect detailed assertions, signing certificates, and validation check items:

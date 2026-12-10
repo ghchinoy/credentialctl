@@ -40,6 +40,19 @@ Extracting files with errors or missing credentials:
 credentialctl folder ./incoming_media --json | jq -r '.files[] | select(.report.has_credentials == false) | .path'
 ```
 
+## Trust Anchor Enforcement in CI/CD
+
+Pass explicit PEM trust bundles to verify that uploaded assets chain to approved claim signers and RFC 3161 timestamp authorities:
+
+```bash
+credentialctl validate upload.png \
+  --claim-signer-trust ./certs/trusted_claim_signers.pem \
+  --tsa-trust ./certs/trusted_tsas.pem \
+  --json
+```
+
+Passing `--claim-signer-trust` or `--tsa-trust` enables certificate trust checks automatically unless you explicitly override them with `--skip-trust-checks=true`. Assets signed by an untrusted CA exit with code `2` (`INVALID`), and missing or malformed PEM bundles exit with code `3`.
+
 ## Exit Code Automation
 
 `credentialctl validate` maps validity directly to process exit codes:

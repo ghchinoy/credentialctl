@@ -15,11 +15,11 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/ghchinoy/credentio-contributions/go"
 	"github.com/ghchinoy/credentialctl/internal/engine"
 	"github.com/ghchinoy/credentialctl/internal/ui"
 	"github.com/ghchinoy/credentialctl/internal/ui/theme"
@@ -63,12 +63,9 @@ Powered by Google Credentio high-performance native C-ABI bindings.`,
 			return fmt.Errorf("target path '%s' does not exist.\nHint: Provide a valid file or directory path.", targetPath)
 		}
 
-		var opts []credentio.Option
-		opts = append(opts, credentio.WithSkipTrustChecks(skipTrustChecks))
-
-		validator, err := engine.NewValidatorService(opts...)
+		validator, err := newValidatorFromFlags(cmd)
 		if err != nil {
-			return fmt.Errorf("failed to initialize native validator: %w\nHint: Verify that libcredentio_c shared library is accessible in your library path.", err)
+			return err
 		}
 		defer validator.Close()
 
@@ -118,13 +115,19 @@ func init() {
 	rootCmd.Flags().BoolP("version", "v", false, "Show credentialctl version")
 	rootCmd.SilenceErrors = true
 
-	rootCmd.PersistentFlags().BoolVar(&skipTrustChecks, "skip-trust-checks", true, "Skip certificate trust checks for local verification")
+	rootCmd.PersistentFlags().BoolVar(&skipTrustChecks, "skip-trust-checks", true, "Skip certificate trust checks for local verification (auto-disabled when trust PEM flags are provided)")
+	rootCmd.PersistentFlags().StringVar(&claimSignerTrustPath, "claim-signer-trust", "", "Path to PEM-encoded X.509 trust anchor bundle for claim signer verification")
+	rootCmd.PersistentFlags().StringVar(&tsaTrustPath, "tsa-trust", "", "Path to PEM-encoded X.509 trust anchor bundle for RFC 3161 TSA verification")
 }
 
 // Execute runs the root CLI command.
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", theme.StyleFail.Render("Error: "+err.Error()))
+		var exitErr *exitCodeError
+		if errors.As(err, &exitErr) {
+			os.Exit(exitErr.code)
+		}
 		os.Exit(1)
 	}
 }

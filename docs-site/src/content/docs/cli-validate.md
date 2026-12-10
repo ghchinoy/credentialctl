@@ -58,6 +58,13 @@ Output payload:
 credentialctl validate photo.jpg --raw
 ```
 
+### Trust Anchor Verification
+```bash
+credentialctl validate signed.png \
+  --claim-signer-trust ./test_pki/root_ca_cert.pem \
+  --tsa-trust ./test_pki/root_ca_cert.pem
+```
+
 ## Flags
 
 | Flag | Description | Default |
@@ -65,12 +72,14 @@ credentialctl validate photo.jpg --raw
 | `--json` | Output structured JSON for machine and agent parsing | `false` |
 | `--raw` | Output raw native engine crJSON payload directly | `false` |
 | `--media-type` | Explicitly specify IANA media type (e.g. `image/jpeg`) | auto-detected |
-| `--skip-trust-checks` | Skip certificate trust anchor validation for local verification | `true` |
+| `--claim-signer-trust` | Path to PEM-encoded X.509 trust anchor bundle for claim signer verification (auto-enables trust checks) | `""` |
+| `--tsa-trust` | Path to PEM-encoded X.509 trust anchor bundle for RFC 3161 TSA verification (auto-enables trust checks) | `""` |
+| `--skip-trust-checks` | Skip certificate trust anchor validation for local verification (defaults to `false` when trust PEM flags are passed) | `true` |
 
 ## Process Exit Codes
 
 `credentialctl validate` exits with deterministic status codes to simplify script branching:
 - `0`: Valid C2PA credentials verified (`SIGNED`).
 - `1`: No C2PA credentials found in asset (`UNSIGNED`).
-- `2`: Corrupted or invalid credentials (`INVALID`).
-- `3`: Input error (file missing or unreadable).
+- `2`: Corrupted, untrusted, or invalid credentials (`INVALID`).
+- `3`: Input error (asset or trust anchor PEM missing, unreadable, or invalid).

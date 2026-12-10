@@ -31,14 +31,24 @@ credentialctl validate video.mp4 --raw
 
 # Explicit MIME type specification
 credentialctl validate asset.bin --media-type image/webp
+
+# Verify against explicit X.509 claim signer and TSA trust anchor bundles
+credentialctl validate signed.png \
+  --claim-signer-trust ./test_pki/root_ca_cert.pem \
+  --tsa-trust ./test_pki/root_ca_cert.pem
 ```
+
+#### Persistent Trust Anchor Flags
+`--claim-signer-trust <path>` and `--tsa-trust <path>` are persistent flags available across `validate`, `inspect`, `folder`, and `tui`:
+- Supplying either flag automatically enables certificate trust checks (`--skip-trust-checks=false`) unless you explicitly pass `--skip-trust-checks=true`.
+- Missing, unreadable, empty, or non-PEM trust bundle files exit with code `3` and print an actionable hint.
 
 #### Exit Codes
 Automation scripts and agent workers can inspect process exit codes to determine asset authenticity:
 - `0`: Valid C2PA credentials present (`SIGNED`).
 - `1`: No C2PA credentials found in asset (`UNSIGNED`).
-- `2`: Corrupted, invalid, or failing credential manifest (`INVALID`).
-- `3`: Input error or file not found.
+- `2`: Corrupted, invalid, untrusted, or failing credential manifest (`INVALID`).
+- `3`: Input error, missing file, or invalid trust anchor PEM bundle.
 
 ---
 

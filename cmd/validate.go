@@ -59,6 +59,9 @@ and assertions embedded within a single target media asset file.`,
   # Validate with structured JSON output for machine / agent consumption
   credentialctl validate asset.mp4 --json
 
+  # Validate a file with custom X.509 claim signer and TSA trust anchors
+  credentialctl validate signed.png --claim-signer-trust root_ca_cert.pem --tsa-trust root_ca_cert.pem
+
   # Explicitly specify the MIME media type
   credentialctl validate custom_image.bin --media-type image/webp`,
 	Args: cobra.ExactArgs(1),
@@ -66,31 +69,28 @@ and assertions embedded within a single target media asset file.`,
 		filePath := args[0]
 		absPath, err := filepath.Abs(filePath)
 		if err != nil {
-			return fmt.Errorf("invalid file path: %w\nHint: Verify that the path does not contain illegal characters.", err)
+			return newExitCodeError(3, fmt.Errorf("invalid file path: %w\nHint: Verify that the path does not contain illegal characters.", err))
 		}
 
 		fi, err := os.Stat(absPath)
 		if err != nil {
 			if os.IsNotExist(err) {
-				return fmt.Errorf("file not found at '%s'.\nHint: Check the filename spelling or provide an absolute path.", absPath)
+				return newExitCodeError(3, fmt.Errorf("file not found at '%s'.\nHint: Check the filename spelling or provide an absolute path.", absPath))
 			}
-			return fmt.Errorf("cannot access file '%s': %w", absPath, err)
+			return newExitCodeError(3, fmt.Errorf("cannot access file '%s': %w", absPath, err))
 		}
 
 		if fi.IsDir() {
-			return fmt.Errorf("path '%s' is a directory, not a file.\nHint: Use 'credentialctl folder %s' to validate directories.", absPath, filePath)
+			return newExitCodeError(3, fmt.Errorf("path '%s' is a directory, not a file.\nHint: Use 'credentialctl folder %s' to validate directories.", absPath, filePath))
 		}
 
 		if validateMediaType == "" {
 			validateMediaType = engine.DetectMediaType(absPath)
 		}
 
-		var opts []credentio.Option
-		opts = append(opts, credentio.WithSkipTrustChecks(skipTrustChecks))
-
-		validator, err := engine.NewValidatorService(opts...)
+		validator, err := newValidatorFromFlags(cmd)
 		if err != nil {
-			return fmt.Errorf("validator initialization error: %w", err)
+			return err
 		}
 		defer validator.Close()
 

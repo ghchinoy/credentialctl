@@ -22,7 +22,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/ghchinoy/credentio-contributions/go"
 	"github.com/ghchinoy/credentialctl/internal/engine"
 	"github.com/ghchinoy/credentialctl/internal/ui/theme"
 	"github.com/spf13/cobra"
@@ -47,7 +46,10 @@ AVIF, MP4, MOV, etc.), validates each asset in batch, and produces a summary rep
   credentialctl folder /path/to/media -r
 
   # Output full batch report as structured JSON
-  credentialctl folder ./downloads --json`,
+  credentialctl folder ./downloads --json
+
+  # Validate all assets in a directory against a custom trust anchor bundle
+  credentialctl folder ./signed_media --claim-signer-trust root_ca_cert.pem`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		dirPath := args[0]
@@ -68,12 +70,9 @@ AVIF, MP4, MOV, etc.), validates each asset in batch, and produces a summary rep
 			return fmt.Errorf("path '%s' is a file, not a directory.\nHint: Use 'credentialctl validate %s' for single file validation.", absPath, dirPath)
 		}
 
-		var opts []credentio.Option
-		opts = append(opts, credentio.WithSkipTrustChecks(skipTrustChecks))
-
-		validator, err := engine.NewValidatorService(opts...)
+		validator, err := newValidatorFromFlags(cmd)
 		if err != nil {
-			return fmt.Errorf("validator initialization error: %w", err)
+			return err
 		}
 		defer validator.Close()
 

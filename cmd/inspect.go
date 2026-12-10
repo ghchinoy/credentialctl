@@ -54,7 +54,10 @@ cryptographic signature verification, and validation status explanations.`,
   credentialctl inspect asset.png --json
 
   # Print raw crJSON payload extracted from the manifest
-  credentialctl inspect asset.png --raw`,
+  credentialctl inspect asset.png --raw
+
+  # Inspect with strict X.509 trust anchor verification
+  credentialctl inspect signed.png --claim-signer-trust root_ca_cert.pem --tsa-trust root_ca_cert.pem`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		filePath := args[0]
@@ -75,12 +78,9 @@ cryptographic signature verification, and validation status explanations.`,
 			return fmt.Errorf("path '%s' is a directory.\nHint: Use 'credentialctl folder %s' to view directories.", absPath, filePath)
 		}
 
-		var opts []credentio.Option
-		opts = append(opts, credentio.WithSkipTrustChecks(skipTrustChecks))
-
-		validator, err := engine.NewValidatorService(opts...)
+		validator, err := newValidatorFromFlags(cmd)
 		if err != nil {
-			return fmt.Errorf("validator initialization error: %w", err)
+			return err
 		}
 		defer validator.Close()
 
