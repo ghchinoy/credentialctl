@@ -15,6 +15,9 @@
 package engine
 
 import (
+	"image"
+	"image/color"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"testing"
@@ -30,17 +33,39 @@ func TestValidatorService(t *testing.T) {
 	defer vs.Close()
 
 	tempDir := t.TempDir()
-	dummyFile := filepath.Join(tempDir, "sample.jpg")
-	if err := os.WriteFile(dummyFile, []byte("not a real jpeg"), 0644); err != nil {
-		t.Fatalf("failed to write dummy file: %v", err)
-	}
 
-	report, err := vs.ValidateFile(dummyFile, "image/jpeg")
+	// 1. Valid unsigned JPEG -> BadgeUnsigned (no error).
+	validJPEG := filepath.Join(tempDir, "unsigned.jpg")
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	for y := 0; y < 8; y++ {
+		for x := 0; x < 8; x++ {
+			img.Set(x, y, color.RGBA{R: 100, G: 150, B: 200, A: 255})
+		}
+	}
+	f, err := os.Create(validJPEG)
 	if err != nil {
-		t.Fatalf("unexpected error validating file: %v", err)
+		t.Fatalf("failed to create unsigned JPEG: %v", err)
 	}
+	if err := jpeg.Encode(f, img, nil); err != nil {
+		_ = f.Close()
+		t.Fatalf("failed to encode unsigned JPEG: %v", err)
+	}
+	_ = f.Close()
 
+	report, err := vs.ValidateFile(validJPEG, "image/jpeg")
+	if err != nil {
+		t.Fatalf("unexpected error validating unsigned JPEG: %v", err)
+	}
 	if report.Badge() != credentio.BadgeUnsigned {
 		t.Errorf("expected badge to be unsigned, got %s", report.Badge())
+	}
+
+	// 2. Malformed/corrupt JPEG bytes -> surfaces native validation error (credentio v0.3.1+).
+	corruptFile := filepath.Join(tempDir, "corrupt.jpg")
+	if err := os.WriteFile(corruptFile, []byte("not a real jpeg"), 0644); err != nil {
+		t.Fatalf("failed to write corrupt file: %v", err)
+	}
+	if _, err := vs.ValidateFile(corruptFile, "image/jpeg"); err == nil {
+		t.Errorf("expected error validating malformed JPEG bytes, got nil")
 	}
 }

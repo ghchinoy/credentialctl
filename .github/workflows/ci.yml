@@ -33,7 +33,7 @@ jobs:
       - name: Fetch Credentio native library
         run: |
           chmod +x scripts/fetch-credentio-lib.sh
-          ./scripts/fetch-credentio-lib.sh 0.3.0
+          ./scripts/fetch-credentio-lib.sh 0.3.1
 
       - name: Build binary
         run: make build
@@ -63,7 +63,7 @@ jobs:
       - name: Fetch Credentio native library
         run: |
           chmod +x scripts/fetch-credentio-lib.sh
-          ./scripts/fetch-credentio-lib.sh 0.3.0
+          ./scripts/fetch-credentio-lib.sh 0.3.1
 
       - name: Build binary
         run: make build
@@ -93,4 +93,4 @@ jobs:
           CGO_ENABLED=1 \
           CGO_CFLAGS="-I${PWD}/third_party/credentio/include" \
           CGO_LDFLAGS="-L${PWD}/third_party/credentio/lib -lcredentio_c -Wl,-rpath,\$ORIGIN -Wl,-rpath,\$ORIGIN/../lib -Wl,-rpath,${PWD}/third_party/credentio/lib" \
-          go test -v ./tests/e2e -run 'TestTrustAnchorFlags|TestTier4_Scenario2|TestTier1_F[1-5]|TestTier2_F[1-5]|TestTier3_Pairwise[1-3]'
+          go test -v ./tests/e2e -run 'TestTrustAnchorFlags|TestTier4_Scenario2|TestTier1_F[1-5]_|TestTier2_F[1-5]_|TestTier3_Pairwise[1-3]'

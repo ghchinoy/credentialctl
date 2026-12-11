@@ -2,7 +2,7 @@
 
 A command-line utility and interactive terminal interface to validate, sign, and inspect Coalition for Content Provenance and Authenticity (C2PA) Content Credentials in media files.
 
-`credentialctl` validates and embeds manifests, digital signatures (including post-quantum `ML-DSA-44/65/87` verification), certificate chains, and assertions in images, videos, audio, PDFs, and OOXML Office documents (`.docx`, `.pptx`, `.xlsx`). It is powered by Google Credentio native C-ABI bindings (`credentio-contributions` `v0.3.0`).
+`credentialctl` validates and embeds manifests, digital signatures (including post-quantum `ML-DSA-44/65/87` verification), certificate chains, and assertions in images, videos, audio, PDFs, and OOXML Office documents (`.docx`, `.pptx`, `.xlsx`). It is powered by Google Credentio native C-ABI bindings (`credentio-contributions` `v0.3.1`).
 
 ---
 
