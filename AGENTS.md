@@ -10,9 +10,13 @@ This document outlines the architecture, Agent-Aware design standards, documenta
 
 - **`cmd/`**: Cobra command definitions.
   - `root.go`: Base command, global flags, and automatic TUI fallback.
-  - `validate.go`: Single-file validation with human or machine (`--json`) output.
+  - `trust.go`: Persistent `--claim-signer-trust` and `--tsa-trust` PEM flag parsing, auto-enable logic for trust checks, and typed `exitCodeError` (exit code `3`) handling.
+  - `validate.go`: Single-file validation with human, `--json`, or `--raw` output.
   - `folder.go`: Batch directory scanning with summary tables and JSON serialization.
   - `inspect.go`: Deep C2PA manifest, assertion, and cryptographic signature analysis.
+  - `keygen.go`: Local EC P-256 C2PA test PKI generator (Root CA, Claim Signer, RFC 3161 TSA).
+  - `sign.go`: In-process C2PA manifest embedding, signing, and immediate post-sign verification.
+  - `version.go`: CLI build metadata and runtime `libcredentio_c` version reporting (`--json`).
   - `tui.go`: Full-screen interactive terminal interface launcher.
 - **`internal/engine/`**: Core validation logic and media discovery.
   - `models.go`: File item data models and aggregate folder statistics.
@@ -57,7 +61,12 @@ make clean
 make release-snapshot
 ```
 
-> **Note:** Building and testing requires `CGO_ENABLED=1` and the prebuilt native library `libcredentio_c` (downloaded automatically via `make fetch-credentio-lib` from GitHub Releases).
+> **Note:** Building and testing requires `CGO_ENABLED=1` and the prebuilt native library `libcredentio_c` (downloaded automatically via `make fetch-credentio-lib` from GitHub Releases, with automatic `.sha256` sidecar verification).
+>
+> **Testing Gotchas:**
+> - `credentio-contributions >= v0.3.1` surfaces malformed-file errors instead of returning `UNSIGNED`; unit tests asserting `BadgeUnsigned` must use genuinely encoded unsigned media (such as `image/jpeg.Encode`), not arbitrary byte strings.
+> - `tests/e2e/tier{1,2,3}_*.go` assert exact `credentio-contributions/go` and `scripts/fetch-credentio-lib.sh` versions and must be bumped in lockstep on dependency upgrades.
+> - When filtering E2E tests by feature prefix with `go test -run`, include the trailing underscore (`TestTier1_F[1-5]_`) so `F1` does not accidentally match `F10`.
 
 ---
 
@@ -105,9 +114,13 @@ for f in files:
 
 ---
 
-## 5. CGO Dynamic Linking & C2PA Schema Conventions
+## 5. CGO Dynamic Linking, Multi-Platform Releases & C2PA Schema Conventions
 
-1. **Darwin RPATH Resolution:**
-   When linking against `libcredentio_c.dylib`, ensure `-Wl,-rpath` flags are preserved. macOS System Integrity Protection (SIP) blocks `DYLD_LIBRARY_PATH` inheritance across subshells, requiring embedded rpaths for executable binaries and test runners.
-2. **Schema Resilience:**
+1. **Darwin & Linux RPATH Resolution:**
+   - **macOS (`darwin`):** Preserve `-Wl,-rpath` flags (`@loader_path`, `@executable_path`, `@executable_path/../lib`). macOS System Integrity Protection (SIP) blocks `DYLD_LIBRARY_PATH` inheritance across subshells, requiring embedded rpaths for executable binaries and test runners.
+   - **Linux (`linux`):** Inside double-quoted `CGO_LDFLAGS="..."` in `Makefile`, single quotes `'$ORIGIN'` still undergo shell variable expansion and resolve to empty strings. Always escape as `-Wl,-rpath,\$$ORIGIN` (so Make emits `\$ORIGIN` and `/bin/sh` passes literal `$ORIGIN`), verified via `readelf -d` and `ldd` in `.github/workflows/ci.yml` (`test-linux`).
+2. **Multi-Platform OSS Release Pipeline & GoReleaser Contract:**
+   - GoReleaser OSS does not support `--split` or `builder: prebuilt` (Pro-only), and `tests/e2e/tier1_feature_coverage_test.go` (`TestTier1_F10_SnapshotBuild_*`) runs `goreleaser release --snapshot --clean` directly on the local host. Keep `.goreleaser.yaml` scoped to the local host (`darwin_arm64`, bundling only `libcredentio_c.dylib` to prevent duplicate shared libraries), while `.github/workflows/release.yaml` builds `darwin_arm64` (`macos-15`) and `linux_amd64` (`ubuntu-latest`) natively in parallel and publishes both archives, `checksums.txt`, and the multi-OS `ghchinoy/homebrew-tap` formula (without `depends_on :macos`).
+   - If `HOMEBREW_TAP_GITHUB_TOKEN` expires, `publish-release` fails at `Checkout Homebrew Tap` with `Bad credentials` after the GitHub Release has already been created. Rotate the repository secret and follow the manual tap update procedure in `docs/RELEASING.md`.
+3. **Schema Resilience:**
    `ParseCrJSON` implementations must accommodate both C2PA v1 and v2 structures (`claim` vs `claim.v2`, `certificateInfo` with `issuer.CN`, and categorized `validationResults` with `success`, `failure`, and `informational` lists).
